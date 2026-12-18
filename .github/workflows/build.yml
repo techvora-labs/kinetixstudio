@@ -1,0 +1,51 @@
+name: Build APK from ZIP
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo files lo
+        uses: actions/checkout@v4
+
+      - name: ZIP unzip karo
+        run: |
+          unzip -q KinetixStudio-Android-Project.zip
+          ls -la KinetixStudio
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: APK build karo
+        working-directory: KinetixStudio
+        run: gradle assembleDebug
+
+      - name: APK ka naam theek karo
+        run: cp KinetixStudio/app/build/outputs/apk/debug/app-debug.apk KinetixStudio.apk
+
+      - name: Artifact upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinetixStudio-APK
+          path: KinetixStudio.apk
+
+      - name: Release banao (seedha APK download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Kinetix Studio APK ${{ github.run_number }}
+          files: KinetixStudio.apk
