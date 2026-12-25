@@ -18,34 +18,38 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK & Build Tools
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform & build-tools
+      - name: Extract kinetix-studio.zip
         run: |
-          sdkmanager "platforms;android-33" "build-tools;33.0.2"
+          set -e
+          if [ -f "kinetix-studio.zip" ]; then
+            rm -rf kinetix
+            unzip -o kinetix-studio.zip -d .
+          elif [ ! -d "kinetix" ]; then
+            echo "kinetix-studio.zip not found"
+            exit 1
+          fi
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platforms;android-33" "build-tools;33.0.2"
 
       - name: Build & Sign APK
         working-directory: kinetix
         env:
-          ANDROID_JAR: "${{ env.ANDROID_HOME }}/platforms/android-33/android.jar"
           KS_PASS_SECRET: "${{ secrets.KS_PASS }}"
         run: |
+          set -e
+          export ANDROID_JAR="${ANDROID_HOME}/platforms/android-33/android.jar"
           export KS_PASS="${KS_PASS_SECRET:-kinetix123456}"
           export PATH="${ANDROID_HOME}/build-tools/33.0.2:${PATH}"
           if ! command -v dalvik-exchange >/dev/null 2>&1; then
             mkdir -p /tmp/dxbin
-            cat << 'EOF' > /tmp/dxbin/dalvik-exchange
-          #!/bin/sh
-          out=""
-          for a in "$@"; do
-            case "$a" in
-              --output=*) out="${a#--output=}" ;;
-            esac
-            last="$a"
-          done
-          exec d8 --output "$(dirname "$out")" "$last"
-          EOF
+            printf '#!/bin/sh\nout=""\nfor a in "$@"; do\n  case "$a" in --output=*) out="${a#--output=}" ;;\nesac\n  last="$a"\ndone\nexec d8 --output "$(dirname "$out")" "$last"\n' > /tmp/dxbin/dalvik-exchange
             chmod +x /tmp/dxbin/dalvik-exchange
             export PATH="/tmp/dxbin:${PATH}"
           fi
